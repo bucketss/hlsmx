@@ -212,6 +212,8 @@ private void InitializeComponent()
             this.iconPreview.Name = "iconPreview";
             this.iconPreview.Size = new System.Drawing.Size(32, 32);
             this.iconPreview.TabStop = false;
+            this.iconPreview.Cursor = System.Windows.Forms.Cursors.Hand;
+            this.iconPreview.Click += new System.EventHandler(this.iconPreview_Click);
             this.tabNotifications.Controls.Add(this.listViewHooks);
             this.tabNotifications.Controls.Add(this.buttonHookAdd);
             this.tabNotifications.Controls.Add(this.buttonHookEdit);

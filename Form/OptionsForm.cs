@@ -1,7 +1,9 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.ComponentModel;
+using System.Diagnostics;
 using System.Drawing;
+using System.IO;
 using System.Linq;
 using System.Text;
 using System.Windows.Forms;
@@ -414,6 +416,17 @@ namespace hlsmx
             string name = comboIcon.SelectedIndex > 0 ? comboIcon.Text : "";
             if (iconPreview.Image != null) { iconPreview.Image.Dispose(); }
             iconPreview.Image = Core.Instance.icon_preview(name, 32);
+        }
+
+        private void iconPreview_Click(object sender, EventArgs e)
+        {
+            try
+            {
+                string dir = Path.Combine(Core.base_dir, "icons");
+                Directory.CreateDirectory(dir);
+                Process.Start("explorer.exe", "\"" + dir + "\"");
+            }
+            catch (Exception ex) { MessageBox.Show(this, ex.Message, Lang.T("dlg.error"), MessageBoxButtons.OK, MessageBoxIcon.Error); }
         }
 
         private void buttonTest_Click(object sender, EventArgs e)
