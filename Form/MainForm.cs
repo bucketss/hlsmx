@@ -180,7 +180,9 @@ namespace hlsmx
         }
         public void ApplyIcon()
         {
-            this.Icon = Core.Instance.app_icon;
+            Icon old_form = this.Icon;
+            this.Icon = new Icon(Core.Instance.app_icon, SystemInformation.IconSize);
+            if (old_form != null && old_form != Core.Instance.app_icon) { old_form.Dispose(); }
             Icon old = trayIcon.Icon;
             trayIcon.Icon = new Icon(this.Icon, SystemInformation.SmallIconSize);
             if (old != null) { old.Dispose(); }
