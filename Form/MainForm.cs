@@ -139,6 +139,8 @@ namespace hlsmx
             serverMenu.Items.Insert(serverMenu.Items.IndexOf(menuDisableServer) + 1, menuMoveToTab);
             menuNewTab.Click += (s, e) => add_tab();
             serverMenu.Items.Insert(serverMenu.Items.IndexOf(menuNewServer) + 1, menuNewTab);
+            menuOpenFolder.Click += menuOpenFolder_Click;
+            serverMenu.Items.Insert(serverMenu.Items.IndexOf(menuSchedules) + 1, menuOpenFolder);
             setup_row_drag();
             Core.Instance.log_sink = log;
             string error = Core.Instance.ReadConfig();
@@ -412,6 +414,7 @@ namespace hlsmx
             menuMoveToTab.Text = Lang.T("ctx.move_to_tab");
             menuEditServer.Text = Lang.T("ctx.edit");
             menuSchedules.Text = Lang.T("ctx.schedules");
+            menuOpenFolder.Text = Lang.T("ctx.open_folder");
             menuNewServer.Text = Lang.T("ctx.new");
             menuNewTab.Text = Lang.T("ctx.new_tab");
             menuDuplicateServer.Text = Lang.T("ctx.duplicate");
@@ -879,6 +882,17 @@ namespace hlsmx
             {
                 Directory.CreateDirectory(Core.logs_dir);
                 Process.Start("explorer.exe", "\"" + Core.logs_dir + "\"");
+            }
+            catch (Exception ex) { MessageBox.Show(this, ex.Message, Lang.T("dlg.error"), MessageBoxButtons.OK, MessageBoxIcon.Error); }
+        }
+        private void menuOpenFolder_Click(object sender, EventArgs e)
+        {
+            try
+            {
+                foreach (string dir in serverList.SelectedItems.Cast<ListViewItem>().Select(i => Path.GetDirectoryName(state_of(i).Exe.Trim())).Where(d => !string.IsNullOrEmpty(d)).Distinct(StringComparer.OrdinalIgnoreCase))
+                {
+                    Process.Start("explorer.exe", "\"" + dir + "\"");
+                }
             }
             catch (Exception ex) { MessageBox.Show(this, ex.Message, Lang.T("dlg.error"), MessageBoxButtons.OK, MessageBoxIcon.Error); }
         }
@@ -1531,6 +1545,7 @@ namespace hlsmx
         private readonly ToolStripMenuItem menuAddServer = new ToolStripMenuItem();
         private readonly ToolStripMenuItem menuAddTab = new ToolStripMenuItem();
         private readonly ToolStripMenuItem menuNewTab = new ToolStripMenuItem();
+        private readonly ToolStripMenuItem menuOpenFolder = new ToolStripMenuItem();
 
         private void menuNewServer_Click(object sender, EventArgs e)
         {

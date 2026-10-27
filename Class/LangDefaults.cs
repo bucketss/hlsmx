@@ -51,6 +51,7 @@ namespace hlsmx
             { "ctx.move_to_tab", "M&ove to Tab" },
             { "ctx.edit", "&Edit Server" },
             { "ctx.schedules", "Sche&dules" },
+            { "ctx.open_folder", "Open in E&xplorer" },
             { "ctx.new", "&New Server" },
             { "ctx.new_tab", "New Tab" },
             { "ctx.duplicate", "D&uplicate Server" },
