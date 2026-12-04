@@ -113,6 +113,7 @@ namespace hlsmx
         private bool service_mode;
         private bool exiting = false;
         private bool net_busy = false;
+        private int icon_retries = 60;
         private readonly List<KeyValuePair<ListViewItem, string>> restart_queue = new List<KeyValuePair<ListViewItem, string>>();
         private readonly int ui_thread;
         private DateTime schedule_horizon = DateTime.Now;
@@ -162,7 +163,11 @@ namespace hlsmx
             checkTimer.Interval = Core.Instance.opt_check_interval * 1000;
             checkTimer.Enabled = true;
             pending_timer.Interval = 1000;
-            pending_timer.Tick += (s, e) => { foreach (ListViewItem item in enabled_items()) { run_pending(item); } };
+            pending_timer.Tick += (s, e) =>
+            {
+                foreach (ListViewItem item in enabled_items()) { run_pending(item); }
+                if (icon_retries > 0 && !Core.Instance.app_icon_ok) { icon_retries--; ApplyIcon(); }
+            };
             pending_timer.Enabled = true;
         }
         protected override void SetVisibleCore(bool value)
@@ -178,6 +183,7 @@ namespace hlsmx
         protected override void WndProc(ref Message m)
         {
             if (m.Msg == Program.WM_SHOWME && !service_mode) { ShowFromTray(); }
+            if (m.Msg == Program.WM_TASKBARCREATED && !service_mode) { BeginInvoke((MethodInvoker)ApplyIcon); }
             base.WndProc(ref m);
         }
         public void ApplyIcon()

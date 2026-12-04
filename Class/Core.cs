@@ -641,6 +641,10 @@ namespace hlsmx
         }
         public Icon load_icon(string name)
         {
+            return try_load_icon(name) ?? Icon.ExtractAssociatedIcon(Application.ExecutablePath);
+        }
+        private Icon try_load_icon(string name)
+        {
             if (string.IsNullOrEmpty(name)) { name = default_icon; }
             try
             {
@@ -648,17 +652,21 @@ namespace hlsmx
                 if (data != null) { return is_png(name) ? icon_from_png(data) : new Icon(new MemoryStream(data)); }
             }
             catch { }
-            return Icon.ExtractAssociatedIcon(Application.ExecutablePath);
+            return null;
         }
         private Icon cached_icon;
         private string cached_icon_name;
+        private bool cached_icon_ok;
+        public bool app_icon_ok { get { return cached_icon_ok && cached_icon_name == settings.Icon; } }
         public Icon app_icon
         {
             get
             {
-                if (cached_icon == null || cached_icon_name != settings.Icon)
+                if (cached_icon == null || !cached_icon_ok || cached_icon_name != settings.Icon)
                 {
-                    cached_icon = load_icon(settings.Icon);
+                    Icon loaded = try_load_icon(settings.Icon);
+                    cached_icon_ok = loaded != null;
+                    cached_icon = loaded ?? Icon.ExtractAssociatedIcon(Application.ExecutablePath);
                     cached_icon_name = settings.Icon;
                 }
                 return cached_icon;

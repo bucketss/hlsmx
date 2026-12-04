@@ -48,6 +48,7 @@ namespace hlsmx
         static extern int RegisterWindowMessage(string message);
 
         public static readonly int WM_SHOWME = RegisterWindowMessage("HLSMX_SHOWME");
+        public static readonly int WM_TASKBARCREATED = RegisterWindowMessage("TaskbarCreated");
 
         [STAThread]
         static void Main(string[] args)
