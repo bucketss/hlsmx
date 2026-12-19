@@ -920,6 +920,143 @@ namespace hlsmx
             catch { }
         }
 
+        public static IntPtr open_watch(int pid, long start_ticks)
+        {
+            if (pid < 1) { return IntPtr.Zero; }
+            IntPtr handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid);
+            if (handle == IntPtr.Zero) { return IntPtr.Zero; }
+            ProcInfo info = query(handle, pid);
+            if (info == null || (start_ticks != 0 && info.StartTicks != start_ticks)) { CloseHandle(handle); return IntPtr.Zero; }
+            return handle;
+        }
+
+        public static int? exit_code(IntPtr handle)
+        {
+            int code;
+            if (handle == IntPtr.Zero || !GetExitCodeProcess(handle, out code) || code == STILL_ACTIVE) { return null; }
+            return code;
+        }
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        static extern bool AttachConsole(int pid);
+        [DllImport("kernel32.dll")]
+        static extern bool FreeConsole();
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+        static extern IntPtr CreateFile(string name, uint access, uint share, IntPtr security, uint disposition, uint flags, IntPtr template);
+        [DllImport("kernel32.dll")]
+        static extern bool GetConsoleMode(IntPtr handle, out uint mode);
+        [DllImport("kernel32.dll")]
+        static extern bool SetConsoleMode(IntPtr handle, uint mode);
+
+        private const uint ENABLE_QUICK_EDIT_MODE = 0x40;
+        private const uint ENABLE_EXTENDED_FLAGS = 0x80;
+        private static readonly object console_lock = new object();
+
+        public static bool disable_quickedit(int pid)
+        {
+            if (pid < 1) { return false; }
+            lock (console_lock)
+            {
+                if (!AttachConsole(pid)) { return false; }
+                try
+                {
+                    IntPtr input = CreateFile("CONIN$", 0xC0000000, 3, IntPtr.Zero, 3, 0, IntPtr.Zero);
+                    if (input == IntPtr.Zero || input == new IntPtr(-1)) { return false; }
+                    try
+                    {
+                        uint mode;
+                        if (!GetConsoleMode(input, out mode)) { return false; }
+                        if ((mode & ENABLE_QUICK_EDIT_MODE) == 0 && (mode & ENABLE_EXTENDED_FLAGS) != 0) { return true; }
+                        return SetConsoleMode(input, (mode & ~ENABLE_QUICK_EDIT_MODE) | ENABLE_EXTENDED_FLAGS);
+                    }
+                    finally { CloseHandle(input); }
+                }
+                finally { FreeConsole(); }
+            }
+        }
+
+        public static void close_watch(IntPtr handle)
+        {
+            if (handle != IntPtr.Zero) { CloseHandle(handle); }
+        }
+
+        public static string exit_name(int code)
+        {
+            switch ((uint)code)
+            {
+                case 0xC0000005: return "STATUS_ACCESS_VIOLATION";
+                case 0xC00000FD: return "STATUS_STACK_OVERFLOW";
+                case 0xC0000409: return "STATUS_STACK_BUFFER_OVERRUN";
+                case 0xC000001D: return "STATUS_ILLEGAL_INSTRUCTION";
+                case 0xC0000094: return "STATUS_INTEGER_DIVIDE_BY_ZERO";
+                case 0xC0000374: return "STATUS_HEAP_CORRUPTION";
+                case 0xC0000017: return "STATUS_NO_MEMORY";
+                case 0xC000013A: return "STATUS_CONTROL_C_EXIT";
+                case 0x80000003: return "STATUS_BREAKPOINT";
+                case 0xE06D7363: return "C++ exception";
+            }
+            return "";
+        }
+
+        public string procdump_path()
+        {
+            List<string> candidates = new List<string>();
+            if (!string.IsNullOrEmpty(settings.ProcDumpPath)) { candidates.Add(settings.ProcDumpPath); }
+            candidates.Add(Path.Combine(base_dir, "procdump.exe"));
+            foreach (string dir in (Environment.GetEnvironmentVariable("PATH") ?? "").Split(';'))
+            {
+                try { if (dir.Trim().Length > 0) { candidates.Add(Path.Combine(dir.Trim(), "procdump.exe")); } }
+                catch { }
+            }
+            return candidates.FirstOrDefault(File.Exists);
+        }
+
+        public List<string> dump_process(int pid, long start_ticks, string exe, out string error)
+        {
+            List<string> written = new List<string>();
+            error = "";
+            if (!alive(pid, start_ticks, exe)) { error = "process gone"; return written; }
+            string tool = procdump_path();
+            if (tool == null) { error = "procdump.exe not found"; return written; }
+            string dir = Path.Combine(Path.GetDirectoryName(exe), "hangdumps");
+            try
+            {
+                Directory.CreateDirectory(dir);
+                DateTime before = DateTime.Now.AddSeconds(-1);
+                ProcessStartInfo psi = new ProcessStartInfo(tool, string.Format("-accepteula -ma -n {0} -s {1} {2} \"{3}\"", hang_dumps, hang_dump_gap, pid, dir));
+                psi.UseShellExecute = false;
+                psi.CreateNoWindow = true;
+                psi.RedirectStandardOutput = true;
+                psi.RedirectStandardError = true;
+                using (Process p = Process.Start(psi))
+                {
+                    p.OutputDataReceived += (s, e) => { };
+                    p.ErrorDataReceived += (s, e) => { };
+                    p.BeginOutputReadLine();
+                    p.BeginErrorReadLine();
+                    if (!p.WaitForExit(hang_dump_timeout * 1000))
+                    {
+                        try { p.Kill(); } catch { }
+                        error = "procdump timed out";
+                    }
+                }
+                List<FileInfo> dumps = new DirectoryInfo(dir).GetFiles("*.dmp").OrderByDescending(f => f.LastWriteTime).ToList();
+                written = dumps.Where(f => f.LastWriteTime >= before).Select(f => f.FullName).ToList();
+                foreach (FileInfo old in dumps.Skip(hang_dumps_kept))
+                {
+                    try { old.Delete(); } catch { }
+                }
+                if (written.Count == 0 && error.Length == 0) { error = "no dump written"; }
+            }
+            catch (Exception e) { error = e.Message; }
+            return written;
+        }
+
+        private const int hang_dumps = 2;
+        private const int hang_dump_gap = 5;
+        private const int hang_dump_timeout = 180;
+        private const int hang_dumps_kept = 6;
+
         public bool process_priority(int pid, string priority)
         {
             if (pid < 1) { return false; }

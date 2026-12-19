@@ -36,6 +36,7 @@ namespace hlsmx
             HideLogTab = false;
             Tabs = new List<TabSetting>();
             TabBarColor = "";
+            ProcDumpPath = "";
         }
 
         [DataMember(Order = 0)] public int CheckInterval;
@@ -63,6 +64,7 @@ namespace hlsmx
         [DataMember(Order = 26)] public bool HideLogTab;
         [DataMember(Order = 27)] public List<TabSetting> Tabs;
         [DataMember(Order = 28)] public string TabBarColor;
+        [DataMember(Order = 29)] public string ProcDumpPath;
     }
 
     [DataContract]

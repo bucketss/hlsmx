@@ -64,6 +64,9 @@ namespace hlsmx
             public string HltvKey;
             public int HltvCount;
             public bool HltvKnown;
+            public IntPtr Watch = IntPtr.Zero;
+            public int WatchPid;
+            public bool NetLogged;
         }
 
         class NetJob
@@ -362,8 +365,15 @@ namespace hlsmx
             st.Humans = -1;
             st.EmptySince = DateTime.MinValue;
         }
+        private static void release_watch(ServerState st)
+        {
+            Core.close_watch(st.Watch);
+            st.Watch = IntPtr.Zero;
+            st.WatchPid = 0;
+        }
         private static void clear_process(ServerState st)
         {
+            release_watch(st);
             st.Pid = 0;
             st.StartTicks = 0;
             st.Window = 0;
@@ -1670,12 +1680,13 @@ namespace hlsmx
             return s;
         }
 
-        private void restart_item(ListViewItem item, int shutdown_timeout)
+        private void restart_item(ListViewItem item, int shutdown_timeout, bool dump = false)
         {
             Snapshot snap = snapshot(item);
             ServerState st = state_of(item);
             unqueue(item);
             if (!is_paused(item)) { set_proc(st, PROC_RESTARTING); set_net(st, ""); }
+            st.NetLogged = false;
             clear_process(st);
             clear_query(st);
             st.LastRestart = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss");
@@ -1683,6 +1694,13 @@ namespace hlsmx
             save_servers();
             new Thread(() =>
             {
+                if (dump)
+                {
+                    string error;
+                    List<string> dumps = Core.Instance.dump_process(snap.Pid, snap.StartTicks, snap.Exe, out error);
+                    foreach (string file in dumps) { log(Lang.F("log.dump_written", snap.Name, file)); }
+                    if (error.Length > 0) { log(Lang.F("log.dump_failed", snap.Name, error)); }
+                }
                 Core.Instance.shutdown_process(snap.Pid, snap.StartTicks, snap.Exe, snap.IP, snap.Port, snap.Password, shutdown_timeout);
                 NetQuery.Instance.forget(snap.IP, snap.Port);
                 Rcon.forget(snap.IP, snap.Port);
@@ -1845,6 +1863,25 @@ namespace hlsmx
             ThreadPool.QueueUserWorkItem(_ => Rcon.say(snap.IP, snap.Port, snap.Password, text));
         }
 
+        private void log_exit(ListViewItem item, ServerState st)
+        {
+            if (st.WatchPid != st.Pid) { return; }
+            int? code = Core.exit_code(st.Watch);
+            if (!code.HasValue) { return; }
+            string name = Core.exit_name(code.Value);
+            log(Lang.F("log.process_exit", item.Text, string.Format("0x{0:X8}", code.Value) + (name.Length > 0 ? " (" + name + ")" : "")));
+        }
+
+        private static void watch_process(ServerState st)
+        {
+            if (st.Pid == 0 || st.WatchPid == st.Pid) { return; }
+            release_watch(st);
+            st.Watch = Core.open_watch(st.Pid, st.StartTicks);
+            if (st.Watch == IntPtr.Zero) { return; }
+            st.WatchPid = st.Pid;
+            Core.disable_quickedit(st.Pid);
+        }
+
         private bool track_processes(List<ListViewItem> items, Dictionary<int, Core.ProcInfo> procs)
         {
             bool changed = false;
@@ -1861,6 +1898,7 @@ namespace hlsmx
                 }
                 else
                 {
+                    log_exit(item, st);
                     clear_process(st);
                     changed = true;
                 }
@@ -1916,6 +1954,7 @@ namespace hlsmx
             foreach (ListViewItem item in items)
             {
                 ServerState st = state_of(item);
+                watch_process(st);
                 if (st.Proc != PROC_RESTARTING && st.Proc != PROC_PAUSED)
                 {
                     if (st.Pid > 0)
@@ -2004,6 +2043,8 @@ namespace hlsmx
                 if (!alive(item) || job.Result == null || st.Proc != PROC_NORMAL) { continue; }
                 if (job.Result.Ok)
                 {
+                    if (st.Net == NET_TIMEOUT && st.NetLogged) { log(Lang.F("log.net_restored", item.Text, st.NetCount)); }
+                    st.NetLogged = false;
                     set_net(st, NET_NORMAL);
                     int bots = job.Result.SourceTv ? Math.Max(0, job.Result.Bots - 1) : job.Result.Bots;
                     int players = job.Result.Players;
@@ -2024,6 +2065,7 @@ namespace hlsmx
                 {
                     int max = Core.Instance.opt_network_retries;
                     int count = st.Net == NET_TIMEOUT ? st.NetCount + 1 : 1;
+                    if (count == 1 && st.Net == NET_NORMAL) { st.NetLogged = true; log(Lang.F("log.net_timeout", item.Text, string.IsNullOrEmpty(job.Result.Error) ? "timeout" : job.Result.Error)); }
                     set_net(st, NET_TIMEOUT, Math.Min(count, max), max);
                     if (count >= max) { queue_restart(item, Lang.T("reason.no_network")); }
                 }
@@ -2050,7 +2092,7 @@ namespace hlsmx
             restarts.Add(DateTime.Now);
             st.Restarts++;
             log_event(Core.NOTIFY_RESTART, Lang.F("log.restarting", item.Text, reason));
-            restart_item(item, 0);
+            restart_item(item, 0, reason == Lang.T("reason.no_network"));
         }
 
         private static bool starting(ServerState st)
